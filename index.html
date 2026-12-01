@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DompetKu - Catatan Keuangan & Target Tabungan</title>
+    <!-- Favicon Logo Mikal Liquid Glass -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23070b19'/%3E%3Crect x='6' y='6' width='52' height='52' rx='14' fill='%2322d3ee' fill-opacity='0.15' stroke='%2322d3ee' stroke-width='2'/%3E%3Cpath d='M18 44V22L32 34L46 22V44' stroke='white' stroke-width='5' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='32' cy='16' r='3' fill='%2322d3ee'/%3E%3C/svg%3E">
+    <!-- Tailwind CSS (Opsional jika online) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        /* RESET & FALLBACK CSS MANDIRI (TETAP BAGUS WALAU OFFLINE DI ACODE) */
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #040711;
+            color: #f8fafc;
+            display: flex;
+            justify-content: center;
+            min-height: 100vh;
+            -webkit-tap-highlight-color: transparent;
+        }
+        button, input, select {
+            font-family: inherit;
+            color: inherit;
+            border: none;
+            background: none;
+            outline: none;
+        }
+        button { cursor: pointer; }
+
+        .app-shell {
+            width: 100%;
+            max-width: 448px;
+            background-color: #070b19;
+            min-height: 100vh;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            padding-bottom: 112px;
+            border-left: 1px solid rgba(255, 255, 255, 0.1);
+            border-right: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8);
+        }
+
+        /* Ambient Liquid Blobs */
+        @keyframes floatLiquid {
+            0%, 100% { transform: translate(0px, 0px) scale(1); }
+            33% { transform: translate(25px, -30px) scale(1.08); }
+            66% { transform: translate(-20px, 20px) scale(0.95); }
+        }
+        .ambient-wrap {
+            position: fixed;
+            inset: 0;
+            max-width: 448px;
+            margin: 0 auto;
+            pointer-events: none;
+            overflow: hidden;
+            z-index: 0;
+        }
+        .blob {
+            position: absolute;
+            border-radius: 9999px;
+            filter: blur(75px);
+        }
+        .liquid-blob-1 {
+            top: -64px; left: -64px; width: 280px; height: 280px;
+            background: rgba(6, 182, 212, 0.28);
+            animation: floatLiquid 12s ease-in-out infinite;
+        }
+        .liquid-blob-2 {
+            top: 33%; right: -80px; width: 320px; height: 320px;
+            background: rgba(79, 70, 229, 0.28);
+            animation: floatLiquid 15s ease-in-out infinite reverse;
+        }
+        .liquid-blob-3 {
+            bottom: 40px; left: 24px; width: 280px; height: 280px;
+            background: rgba(217, 70, 239, 0.22);
+            animation: floatLiquid 18s ease-in-out infinite 2s;
+        }
+
+        /* Header */
+        .top-header {
+            padding: 18px 20px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            position: sticky;
+            top: 0;
+            background: rgba(7, 11, 25, 0.65);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            z-index: 30;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .brand-row { display: flex; align-items: center; gap: 12px; }
+        .logo-box {
+            width: 42px; height: 42px; border-radius: 14px;
+            background: linear-gradient(135deg, rgba(255,255,255,0.18), rgba(34,211,238,0.18));
+            border: 1px solid rgba(255,255,255,0.3);
+            display: flex; align-items: center; justify-content: center;
+            box-shadow: 0 8px 20px rgba(34, 211, 238, 0.2);
+        }
+        .username-title {
+            font-size: 14px; font-weight: 800; letter-spacing: 0.06em;
+            text-transform: uppercase; color: #ffffff;
+        }
+        .status-row { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
+        .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #34d399; box-shadow: 0 0 8px #34d399; }
+        .status-text { font-size: 10px; font-weight: 500; color: #cbd5e1; }
+
+        /* Liquid Glass Cards */
+        .liquid-card-primary {
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(56, 189, 248, 0.15) 100%);
+            backdrop-filter: blur(26px) saturate(180%);
+            -webkit-backdrop-filter: blur(26px) saturate(180%);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            border-top: 1px solid rgba(255, 255, 255, 0.48);
+            border-left: 1px solid rgba(255, 255, 255, 0.38);
+            border-radius: 28px;
+            padding: 20px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 24px 48px -12px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+        }
+
+        .liquid-glass {
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.025) 100%);
+            backdrop-filter: blur(20px) saturate(160%);
+            -webkit-backdrop-filter: blur(20px) saturate(160%);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-top: 1px solid rgba(255, 255, 255, 0.26);
+            border-radius: 22px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+        }
+
+        .liquid-dock {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(26px) saturate(200%);
+            -webkit-backdrop-filter: blur(26px) saturate(200%);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            border-top: 1px solid rgba(255, 255, 255, 0.38);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.75);
+        }
+
+        .liquid-input {
+            width: 100%;
+            padding: 12px 14px;
+            border-radius: 14px;
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            color: #ffffff;
+            font-size: 14px;
+            transition: all 0.2s ease;
+        }
+        .liquid-input:focus {
+            background: rgba(255, 255, 255, 0.12);
+            border-color: #38bdf8;
+        }
+
+        /* Layout Utilities Mandiri */
+        .tab-content {
+            display: none;
+            padding: 16px 20px 0;
+            position: relative;
+            z-index: 10;
+            animation: slideUp 0.25s ease;
+        }
+        .tab-content.active { display: block; }
+        @keyframes slideUp {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .flex-between { display: flex; align-items: center; justify-content: space-between; }
+        .flex-center { display: flex; align-items: center; justify-content: center; }
+        .space-y-4 > * + * { margin-top: 16px; }
+        .space-y-3 > * + * { margin-top: 12px; }
+
+        /* Buttons & Badges */
+        .btn-icon-sq {
+            width: 36px; height: 36px; border-radius: 12px;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .badge-cloud {
+            padding: 5px 11px; border-radius: 999px;
+            background: rgba(255, 255, 255, 0.15);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            font-size: 10px; font-weight: 700; color: #fff;
+            display: flex; align-items: center; gap: 5px;
+        }
+        .btn-in {
+            background: #34d399; color: #022c22; font-size: 11px; font-weight: 800;
+            padding: 6px 11px; border-radius: 11px; display: inline-flex; align-items: center; gap: 4px;
+        }
+        .btn-out {
+            background: #f43f5e; color: #ffffff; font-size: 11px; font-weight: 800;
+            padding: 6px 11px; border-radius: 11px; display: inline-flex; align-items: center; gap: 4px;
+        }
+        .btn-cyan {
+            background: linear-gradient(135deg, #22d3ee, #3b82f6);
+            color: #040711; font-weight: 800; font-size: 13px;
+            padding: 12px 16px; border-radius: 14px; width: 100%;
+            box-shadow: 0 8px 20px rgba(34, 211, 238, 0.25);
+        }
+
+        /* Floating Nav */
+        .nav-wrapper {
+            position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+            width: 92%; max-width: 400px; z-index: 40;
+        }
+        .nav-bar {
+            border-radius: 999px; padding: 8px 10px;
+            display: flex; justify-content: space-around; align-items: center;
+        }
+        .nav-item {
+            display: flex; flex-direction: column; align-items: center; gap: 3px;
+            padding: 6px 14px; border-radius: 999px;
+            color: rgba(203, 213, 225, 0.75); font-size: 10px; font-weight: 600;
+            transition: all 0.2s;
+        }
+        .nav-item.active {
+            background: rgba(255, 255, 255, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            color: #67e8f9; font-weight: 800;
+        }
+
+        /* Modal Overlay */
+        .modal-overlay {
+            position: fixed; inset: 0;
+            background: rgba(0, 0, 0, 0.72);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            z-index: 50;
+            display: none;
+            align-items: flex-end;
+            justify-content: center;
+            padding: 12px;
+        }
+        .modal-overlay.open { display: flex; }
+        .modal-box {
+            width: 100%; max-width: 420px;
+            border-radius: 28px; padding: 22px;
+        }
+
+        /* Horizontal Savings Scroll */
+        .savings-scroll {
+            display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px;
+        }
+        .progress-track {
+            width: 100%; height: 8px; background: rgba(255,255,255,0.1);
+            border-radius: 999px; overflow: hidden; margin-top: 10px;
+        }
+        .progress-fill {
+            height: 100%; border-radius: 999px;
+            background: linear-gradient(90deg, #22d3ee, #818cf8, #e879f9);
+            transition: width 0.4s ease;
+        }
+
+        /* Toast */
+        .toast-box {
+            position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(255,255,255,0.3);
+            color: #fff; font-size: 12px; font-weight: 700;
+            padding: 9px 18px; border-radius: 999px; z-index: 60;
+            opacity: 0; pointer-events: none; transition: opacity 0.25s;
+        }
+        .toast-box.show { opacity: 1; }
+    </style>
+</head>
+<body>
+
+    <div class="app-shell">
+        <!-- Bola Cahaya Cair -->
+        <div class="ambient-wrap">
+            <div class="blob liquid-blob-1"></div>
+            <div class="blob liquid-blob-2"></div>
+            <div class="blob liquid-blob-3"></div>
+        </div>
+
+        <!-- Header Top Bar -->
+        <header class="top-header">
+            <div class="brand-row">
+                <div class="logo-box">
+                    <!-- Logo SVG Mikal Liquid Glass -->
+                    <svg width="26" height="26" viewBox="0 0 64 64" fill="none">
+                        <path d="M16 46V20L32 34L48 20V46" stroke="#ffffff" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+                        <circle cx="32" cy="14" r="4.5" fill="#22d3ee"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 id="display-username" class="username-title">HALO MIKAL</h1>
+                    <div class="status-row">
+                        <span id="db-indicator" class="status-dot"></span>
+                        <span id="db-status-text" class="status-text">Database Lokal Aktif</span>
+                    </div>
+                </div>
+            </div>
+            <button onclick="switchTab('pengaturan')" class="btn-icon-sq liquid-glass" title="Pengaturan">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#e2e8f0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            </button>
+        </header>
+
+        <!-- ================= TAB 1: BERANDA ================= -->
+        <div id="tab-beranda" class="tab-content active space-y-4">
+            <!-- Kartu Saldo Liquid Glass -->
+            <div class="liquid-card-primary">
+                <div class="flex-between" style="margin-bottom: 22px;">
+                    <div>
+                        <span style="font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #a5f3fc;">Saldo Tersedia</span>
+                        <div id="total-saldo" style="font-size: 28px; font-weight: 800; color: #fff; margin-top: 4px;">Rp 0</div>
+                    </div>
+                    <div class="badge-cloud">
+                        <svg width="13" height="13" viewBox="0 0 64 64" fill="none"><path d="M16 46V20L32 34L48 20V46" stroke="#22d3ee" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span>MIKAL DB</span>
+                    </div>
+                </div>
+                <div class="flex-between" style="padding-top: 12px; border-top: 1px solid rgba(255,255,255,0.16);">
+                    <p id="display-greeting" style="font-size: 11px; color: rgba(255,255,255,0.82);">Kelola keuanganmu dengan cerdas.</p>
+                    <span style="font-family: monospace; font-size: 12px; color: #a5f3fc;">•••• 2026</span>
+                </div>
+            </div>
+
+            <!-- Grid Pemasukan & Pengeluaran -->
+            <div class="grid-2">
+                <div class="liquid-glass" style="padding: 16px;">
+                    <div class="flex-between" style="margin-bottom: 12px;">
+                        <span style="width: 32px; height: 32px; border-radius: 10px; background: rgba(52,211,153,0.15); border: 1px solid rgba(52,211,153,0.35); color: #6ee7b7; display: flex; align-items: center; justify-content: center; font-weight: 800;">↙</span>
+                        <button onclick="openTransactionModal('income')" class="btn-in">+ Masuk</button>
+                    </div>
+                    <p style="font-size: 11px; color: #cbd5e1;">Total Pemasukan</p>
+                    <p id="total-pemasukan" style="font-size: 15px; font-weight: 800; color: #6ee7b7; margin-top: 3px;">Rp 0</p>
+                </div>
+
+                <div class="liquid-glass" style="padding: 16px;">
+                    <div class="flex-between" style="margin-bottom: 12px;">
+                        <span style="width: 32px; height: 32px; border-radius: 10px; background: rgba(244,63,94,0.15); border: 1px solid rgba(244,63,94,0.35); color: #fda4af; display: flex; align-items: center; justify-content: center; font-weight: 800;">↗</span>
+                        <button onclick="openTransactionModal('expense')" class="btn-out">- Keluar</button>
+                    </div>
+                    <p style="font-size: 11px; color: #cbd5e1;">Total Pengeluaran</p>
+                    <p id="total-pengeluaran" style="font-size: 15px; font-weight: 800; color: #fda4af; margin-top: 3px;">Rp 0</p>
+                </div>
+            </div>
+
+            <!-- Brankas Impian -->
+            <div>
+                <div class="flex-between" style="margin-bottom: 10px;">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="width: 8px; height: 8px; border-radius: 50%; background: #22d3ee;"></span>
+                        <h2 style="font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">Brankas Impian</h2>
+                    </div>
+                    <button onclick="openSavingsModal()" style="font-size: 12px; font-weight: 700; color: #67e8f9;">+ Target Baru</button>
+                </div>
+                <div id="home-savings-container" class="savings-scroll"></div>
+            </div>
+
+            <!-- Mutasi Rekening -->
+            <div>
+                <div class="flex-between" style="margin-bottom: 10px;">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <span style="width: 8px; height: 8px; border-radius: 50%; background: #e879f9;"></span>
+                        <h2 style="font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;">Mutasi Rekening</h2>
+                    </div>
+                    <button onclick="switchTab('riwayat')" style="font-size: 12px; font-weight: 600; color: #cbd5e1;">Semua →</button>
+                </div>
+                <div id="home-recent-transactions" class="space-y-3"></div>
+            </div>
+        </div>
+
+        <!-- ================= TAB 2: TABUNGAN ================= -->
+        <div id="tab-tabungan" class="tab-content space-y-4">
+            <div class="flex-between">
+                <div>
+                    <h1 style="font-size: 18px; font-weight: 800;">Brankas Tabungan</h1>
+                    <p style="font-size: 12px; color: #94a3b8;">Target dana masa depanmu</p>
+                </div>
+                <button onclick="openSavingsModal()" class="btn-in" style="background: #22d3ee; color: #040711; padding: 8px 14px; font-size: 12px;">+ Buat Target</button>
+            </div>
+            <div id="all-savings-container" class="space-y-3"></div>
+        </div>
+
+        <!-- ================= TAB 3: RIWAYAT ================= -->
+        <div id="tab-riwayat" class="tab-content space-y-4">
+            <div>
+                <h1 style="font-size: 18px; font-weight: 800;">Riwayat Mutasi</h1>
+                <p style="font-size: 12px; color: #94a3b8;">Semua catatan pemasukan & pengeluaran</p>
+            </div>
+            <div style="display: flex; gap: 8px;">
+                <button onclick="setHistoryFilter('all')" id="filter-all" class="filter-btn" style="background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.3); padding: 6px 14px; border-radius: 12px; font-size: 12px; font-weight: 700;">Semua</button>
+                <button onclick="setHistoryFilter('income')" id="filter-income" class="filter-btn liquid-glass" style="padding: 6px 14px; border-radius: 12px; font-size: 12px; font-weight: 700; color: #cbd5e1;">Pemasukan</button>
+                <button onclick="setHistoryFilter('expense')" id="filter-expense" class="filter-btn liquid-glass" style="padding: 6px 14px; border-radius: 12px; font-size: 12px; font-weight: 700; color: #cbd5e1;">Pengeluaran</button>
+            </div>
+            <div id="all-transactions-container" class="space-y-3"></div>
+        </div>
+
+        <!-- ================= TAB 4: STATISTIK ================= -->
+        <div id="tab-statistik" class="tab-content space-y-4">
+            <div>
+                <h1 style="font-size: 18px; font-weight: 800;">Analitik Arus Kas</h1>
+                <p style="font-size: 12px; color: #94a3b8;">Ringkasan rasio keuanganmu</p>
+            </div>
+            <div class="liquid-glass" style="padding: 20px;">
+                <h3 style="font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 14px;">PROPORSI DANA</h3>
+                <div style="height: 210px; position: relative;">
+                    <canvas id="financeChart"></canvas>
+                </div>
+            </div>
+            <div class="grid-2">
+                <div class="liquid-glass" style="padding: 16px;">
+                    <span style="font-size: 11px; color: #cbd5e1;">Rasio Efisiensi</span>
+                    <p id="stat-saving-rate" style="font-size: 22px; font-weight: 800; color: #67e8f9; margin-top: 4px;">0%</p>
+                </div>
+                <div class="liquid-glass" style="padding: 16px;">
+                    <span style="font-size: 11px; color: #cbd5e1;">Total Mutasi</span>
+                    <p id="stat-tx-count" style="font-size: 22px; font-weight: 800; color: #f0abfc; margin-top: 4px;">0</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================= TAB 5: PENGATURAN ================= -->
+        <div id="tab-pengaturan" class="tab-content space-y-4">
+            <div>
+                <h1 style="font-size: 18px; font-weight: 800;">Pengaturan Akun</h1>
+                <p style="font-size: 12px; color: #94a3b8;">Ubah profil & kelola penyimpanan data</p>
+            </div>
+            <div class="liquid-glass space-y-3" style="padding: 20px;">
+                <div>
+                    <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px;">Nama Tampilan</label>
+                    <input type="text" id="input-profile-name" placeholder="HALO MIKAL" class="liquid-input">
+                </div>
+                <div>
+                    <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px;">Catatan Kartu</label>
+                    <input type="text" id="input-profile-greeting" placeholder="Kelola keuanganmu dengan cerdas." class="liquid-input">
+                </div>
+                <button onclick="saveProfileSettings()" class="btn-cyan">Simpan Profil</button>
+            </div>
+            <div class="liquid-glass" style="padding: 16px;">
+                <p style="font-size: 12px; font-weight: 700; margin-bottom: 6px;">Mode Penyimpanan Database</p>
+                <p style="font-size: 11px; color: #94a3b8; line-height: 1.5;">Data tersimpan otomatis di memori perangkat (Local Database) sehingga tetap aman dan berjalan lancar di Acode meski tanpa koneksi internet.</p>
+            </div>
+        </div>
+
+        <!-- ================= FLOATING LIQUID DOCK ================= -->
+        <div class="nav-wrapper">
+            <nav class="liquid-dock nav-bar">
+                <button onclick="switchTab('beranda')" class="nav-item active" data-tab="beranda">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+                    <span>Utama</span>
+                </button>
+                <button onclick="switchTab('tabungan')" class="nav-item" data-tab="tabungan">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="12" cy="12" r="3"/></svg>
+                    <span>Brankas</span>
+                </button>
+                <button onclick="switchTab('riwayat')" class="nav-item" data-tab="riwayat">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M17 10H3M21 6l-4-4v8l4-4zM7 14h14M3 18l4 4v-8l-4 4z"/></svg>
+                    <span>Mutasi</span>
+                </button>
+                <button onclick="switchTab('statistik')" class="nav-item" data-tab="statistik">
+                    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                    <span>Grafik</span>
+                </button>
+            </nav>
+        </div>
+
+        <!-- ================= MODAL TRANSAKSI ================= -->
+        <div id="modal-transaction" class="modal-overlay">
+            <div class="liquid-dock modal-box">
+                <div class="flex-between" style="margin-bottom: 16px;">
+                    <h3 id="modal-tx-title" style="font-size: 16px; font-weight: 800;">Catat Pemasukan</h3>
+                    <button onclick="closeModal('modal-transaction')" style="width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,0.1); font-weight: 700;">✕</button>
+                </div>
+                <form id="form-transaction" class="space-y-3">
+                    <input type="hidden" id="tx-type" value="income">
+                    <div>
+                        <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px;">Nominal (Rp)</label>
+                        <input type="number" id="tx-amount" required min="1" placeholder="50000" class="liquid-input" style="font-size: 18px; font-weight: 800;">
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px;">Keterangan</label>
+                        <input type="text" id="tx-title" required placeholder="Contoh: Bonus Proyek / Makan" class="liquid-input">
+                    </div>
+                    <div class="grid-2">
+                        <div>
+                            <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px;">Kategori</label>
+                            <select id="tx-category" class="liquid-input" style="background: #0f172a;">
+                                <option value="Umum">Umum</option>
+                                <option value="Gaji & Bonus">Gaji & Bonus</option>
+                                <option value="Kuliner">Kuliner</option>
+                                <option value="Belanja">Belanja</option>
+                                <option value="Transportasi">Transportasi</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px;">Tanggal</label>
+                            <input type="date" id="tx-date" required class="liquid-input">
+                        </div>
+                    </div>
+                    <button type="submit" id="btn-save-tx" class="btn-cyan" style="margin-top: 8px;">Simpan Transaksi</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- ================= MODAL TARGET TABUNGAN ================= -->
+        <div id="modal-savings" class="modal-overlay">
+            <div class="liquid-dock modal-box">
+                <div class="flex-between" style="margin-bottom: 16px;">
+                    <h3 style="font-size: 16px; font-weight: 800;">Target Brankas Baru</h3>
+                    <button onclick="closeModal('modal-savings')" style="width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,0.1); font-weight: 700;">✕</button>
+                </div>
+                <form id="form-savings" class="space-y-3">
+                    <div>
+                        <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px;">Nama Target</label>
+                        <input type="text" id="sav-title" required placeholder="Contoh: Dana Darurat" class="liquid-input">
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px;">Target Dana (Rp)</label>
+                        <input type="number" id="sav-target" required min="1000" placeholder="5000000" class="liquid-input" style="font-weight: 800;">
+                    </div>
+                    <div>
+                        <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px;">Setoran Awal (Opsional)</label>
+                        <input type="number" id="sav-initial" min="0" value="0" class="liquid-input">
+                    </div>
+                    <button type="submit" class="btn-cyan">Buat Brankas</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- ================= MODAL ISI SALDO TABUNGAN ================= -->
+        <div id="modal-topup-savings" class="modal-overlay">
+            <div class="liquid-dock modal-box">
+                <div class="flex-between" style="margin-bottom: 16px;">
+                    <h3 id="topup-sav-title" style="font-size: 16px; font-weight: 800;">Isi Brankas</h3>
+                    <button onclick="closeModal('modal-topup-savings')" style="width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,0.1); font-weight: 700;">✕</button>
+                </div>
+                <form id="form-topup-savings" class="space-y-3">
+                    <input type="hidden" id="topup-sav-id">
+                    <div>
+                        <label style="display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px;">Nominal Setoran (Rp)</label>
+                        <input type="number" id="topup-sav-amount" required min="100" placeholder="100000" class="liquid-input" style="font-size: 18px; font-weight: 800;">
+                    </div>
+                    <button type="submit" class="btn-cyan">Setor Sekarang</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Toast -->
+        <div id="toast" class="toast-box">Notifikasi</div>
+    </div>
+
+    <!-- Script Database Mandiri (Berjalan di Acode Offline maupun Online) -->
+    <script>
+        const STORAGE_KEY = 'mikal_dompetku_db_v1';
+
+        function loadDatabase() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) return JSON.parse(raw);
+            } catch (e) {}
+            return {
+                profile: { name: 'HALO MIKAL', greeting: 'Kelola keuanganmu dengan cerdas.' },
+                transactions: [],
+                savings: []
+            };
+        }
+
+        function saveDatabase(data) {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        }
+
+        let appData = loadDatabase();
+        let currentFilter = 'all';
+        let chartInstance = null;
+
+        function formatRupiah(angka) {
+            return 'Rp ' + Number(angka || 0).toLocaleString('id-ID');
+        }
+
+        function formatTanggal(dateStr) {
+            if (!dateStr) return '-';
+            try {
+                return new Date(dateStr).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+            } catch (e) { return dateStr; }
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 2400);
+        }
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.getElementById('tab-' + tabName).classList.add('active');
+
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                btn.classList.toggle('active', btn.dataset.tab === tabName);
+            });
+
+            if (tabName === 'statistik') renderChart();
+        }
+
+        function openTransactionModal(type) {
+            document.getElementById('tx-type').value = type;
+            document.getElementById('modal-tx-title').textContent = type === 'income' ? 'Catat Pemasukan' : 'Catat Pengeluaran';
+            const btn = document.getElementById('btn-save-tx');
+            btn.style.background = type === 'income' ? '#34d399' : '#f43f5e';
+            btn.style.color = type === 'income' ? '#022c22' : '#ffffff';
+            document.getElementById('tx-date').valueAsDate = new Date();
+            document.getElementById('tx-amount').value = '';
+            document.getElementById('tx-title').value = '';
+            document.getElementById('modal-transaction').classList.add('open');
+        }
+
+        function openSavingsModal() {
+            document.getElementById('sav-title').value = '';
+            document.getElementById('sav-target').value = '';
+            document.getElementById('sav-initial').value = '0';
+            document.getElementById('modal-savings').classList.add('open');
+        }
+
+        function openTopupSavingsModal(id, title) {
+            document.getElementById('topup-sav-id').value = id;
+            document.getElementById('topup-sav-title').textContent = 'Setor: ' + title;
+            document.getElementById('topup-sav-amount').value = '';
+            document.getElementById('modal-topup-savings').classList.add('open');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.remove('open');
+        }
+
+        document.getElementById('form-transaction').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const type = document.getElementById('tx-type').value;
+            const amount = Number(document.getElementById('tx-amount').value);
+            const title = document.getElementById('tx-title').value.trim();
+            const category = document.getElementById('tx-category').value;
+            const date = document.getElementById('tx-date').value;
+
+            appData.transactions.unshift({
+                id: 'tx_' + Date.now(),
+                type, amount, title, category, date,
+                createdAt: Date.now()
+            });
+            saveDatabase(appData);
+            closeModal('modal-transaction');
+            renderAll();
+            showToast(type === 'income' ? 'Dana masuk tersimpan!' : 'Pengeluaran tersimpan!');
+        });
+
+        function deleteTransaction(id) {
+            appData.transactions = appData.transactions.filter(t => t.id !== id);
+            saveDatabase(appData);
+            renderAll();
+            showToast('Mutasi dihapus');
+        }
+
+        document.getElementById('form-savings').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const title = document.getElementById('sav-title').value.trim();
+            const targetAmount = Number(document.getElementById('sav-target').value);
+            const currentAmount = Number(document.getElementById('sav-initial').value) || 0;
+
+            appData.savings.unshift({
+                id: 'sav_' + Date.now(),
+                title, targetAmount, currentAmount
+            });
+            saveDatabase(appData);
+            closeModal('modal-savings');
+            renderAll();
+            showToast('Brankas baru dibuat!');
+        });
+
+        document.getElementById('form-topup-savings').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const id = document.getElementById('topup-sav-id').value;
+            const addAmount = Number(document.getElementById('topup-sav-amount').value);
+            const item = appData.savings.find(s => s.id === id);
+            if (item) {
+                item.currentAmount = (item.currentAmount || 0) + addAmount;
+                saveDatabase(appData);
+                closeModal('modal-topup-savings');
+                renderAll();
+                showToast('Saldo brankas bertambah!');
+            }
+        });
+
+        function deleteSaving(id) {
+            appData.savings = appData.savings.filter(s => s.id !== id);
+            saveDatabase(appData);
+            renderAll();
+            showToast('Brankas dihapus');
+        }
+
+        function saveProfileSettings() {
+            const name = document.getElementById('input-profile-name').value.trim() || 'HALO MIKAL';
+            const greeting = document.getElementById('input-profile-greeting').value.trim() || 'Kelola keuanganmu dengan cerdas.';
+            appData.profile = { name, greeting };
+            saveDatabase(appData);
+            renderAll();
+            showToast('Profil tersimpan!');
+        }
+
+        function setHistoryFilter(filter) {
+            currentFilter = filter;
+            ['all', 'income', 'expense'].forEach(f => {
+                const btn = document.getElementById('filter-' + f);
+                if (f === filter) {
+                    btn.style.background = 'rgba(255,255,255,0.22)';
+                    btn.style.borderColor = 'rgba(255,255,255,0.35)';
+                    btn.style.color = '#fff';
+                } else {
+                    btn.style.background = 'rgba(255,255,255,0.06)';
+                    btn.style.borderColor = 'rgba(255,255,255,0.14)';
+                    btn.style.color = '#cbd5e1';
+                }
+            });
+            renderTransactionsList();
+        }
+
+        function createTxHTML(tx, showDel) {
+            const isIn = tx.type === 'income';
+            return `
+                <div class="liquid-glass flex-between" style="padding: 13px 15px; border-radius: 18px; gap: 10px;">
+                    <div style="display: flex; align-items: center; gap: 11px; min-width: 0;">
+                        <div style="width: 38px; height: 38px; border-radius: 12px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 800; background: ${isIn ? 'rgba(52,211,153,0.15)' : 'rgba(244,63,94,0.15)'}; color: ${isIn ? '#6ee7b7' : '#fda4af'}; border: 1px solid ${isIn ? 'rgba(52,211,153,0.35)' : 'rgba(244,63,94,0.35)'};">
+                            ${isIn ? '↙' : '↗'}
+                        </div>
+                        <div style="min-width: 0;">
+                            <p style="font-size: 13px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${tx.title}</p>
+                            <p style="font-size: 11px; color: #94a3b8; margin-top: 2px;">${formatTanggal(tx.date)} • <span style="color: #67e8f9;">${tx.category}</span></p>
+                        </div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                        <span style="font-size: 12px; font-weight: 800; color: ${isIn ? '#6ee7b7' : '#fda4af'};">
+                            ${isIn ? '+' : '-'} ${formatRupiah(tx.amount)}
+                        </span>
+                        ${showDel ? `<button onclick="deleteTransaction('${tx.id}')" style="color: #94a3b8; font-size: 13px; padding: 4px;">🗑</button>` : ''}
+                    </div>
+                </div>
+            `;
+        }
+
+        function createSavingHTML(item, showDel, horizontal) {
+            const pct = Math.min(100, Math.round(((item.currentAmount || 0) / item.targetAmount) * 100));
+            return `
+                <div class="liquid-glass" style="padding: 16px; ${horizontal ? 'min-width: 255px; flex-shrink: 0;' : 'width: 100%;'}">
+                    <div class="flex-between">
+                        <div style="min-width: 0; padding-right: 8px;">
+                            <h4 style="font-size: 14px; font-weight: 800; color: #fff;">${item.title}</h4>
+                            <p style="font-size: 11px; color: #cbd5e1; margin-top: 2px;">
+                                <span style="font-weight: 700; color: #67e8f9;">${formatRupiah(item.currentAmount)}</span> / ${formatRupiah(item.targetAmount)}
+                            </p>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
+                            <button onclick="openTopupSavingsModal('${item.id}', '${item.title.replace(/'/g, "\\'")}')" style="background: rgba(34,211,238,0.2); border: 1px solid rgba(34,211,238,0.4); color: #a5f3fc; font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 10px;">+ Isi</button>
+                            ${showDel ? `<button onclick="deleteSaving('${item.id}')" style="color: #94a3b8; font-size: 13px; padding: 4px;">🗑</button>` : ''}
+                        </div>
+                    </div>
+                    <div class="progress-track">
+                        <div class="progress-fill" style="width: ${pct}%;"></div>
+                    </div>
+                    <div class="flex-between" style="margin-top: 6px;">
+                        <span style="font-size: 10px; color: #94a3b8;">Terkumpul</span>
+                        <span style="font-size: 11px; font-weight: 800; color: #67e8f9;">${pct}%</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderTransactionsList() {
+            const allCont = document.getElementById('all-transactions-container');
+            const filtered = appData.transactions.filter(t => currentFilter === 'all' || t.type === currentFilter);
+            if (filtered.length === 0) {
+                allCont.innerHTML = `<div class="liquid-glass" style="padding: 28px; text-align: center; font-size: 12px; color: #94a3b8;">Belum ada mutasi ditemukan.</div>`;
+            } else {
+                allCont.innerHTML = filtered.map(t => createTxHTML(t, true)).join('');
+            }
+        }
+
+        function renderChart() {
+            if (typeof Chart === 'undefined') return;
+            const ctx = document.getElementById('financeChart').getContext('2d');
+            let inc = 0, exp = 0;
+            appData.transactions.forEach(t => t.type === 'income' ? inc += t.amount : exp += t.amount);
+            if (chartInstance) chartInstance.destroy();
+            chartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Pemasukan', 'Pengeluaran'],
+                    datasets: [{
+                        data: [inc || 1, exp || 0],
+                        backgroundColor: ['rgba(52,211,153,0.85)', 'rgba(244,63,94,0.85)'],
+                        borderColor: 'rgba(255,255,255,0.25)',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '70%',
+                    plugins: { legend: { position: 'bottom', labels: { color: '#f8fafc', font: { size: 12, weight: 'bold' } } } }
+                }
+            });
+        }
+
+        function renderAll() {
+            document.getElementById('display-username').textContent = appData.profile.name;
+            document.getElementById('display-greeting').textContent = appData.profile.greeting;
+            document.getElementById('input-profile-name').value = appData.profile.name;
+            document.getElementById('input-profile-greeting').value = appData.profile.greeting;
+
+            let totalIn = 0, totalOut = 0;
+            appData.transactions.forEach(t => {
+                if (t.type === 'income') totalIn += Number(t.amount || 0);
+                else totalOut += Number(t.amount || 0);
+            });
+
+            document.getElementById('total-saldo').textContent = formatRupiah(totalIn - totalOut);
+            document.getElementById('total-pemasukan').textContent = formatRupiah(totalIn);
+            document.getElementById('total-pengeluaran').textContent = formatRupiah(totalOut);
+
+            const rate = totalIn > 0 ? Math.max(0, Math.round(((totalIn - totalOut) / totalIn) * 100)) : 0;
+            document.getElementById('stat-saving-rate').textContent = rate + '%';
+            document.getElementById('stat-tx-count').textContent = appData.transactions.length;
+
+            const recentCont = document.getElementById('home-recent-transactions');
+            if (appData.transactions.length === 0) {
+                recentCont.innerHTML = `<div class="liquid-glass" style="padding: 20px; text-align: center; font-size: 12px; color: #94a3b8;">Belum ada mutasi tercatat. Klik <b>+ Masuk</b> atau <b>- Keluar</b> di atas.</div>`;
+            } else {
+                recentCont.innerHTML = appData.transactions.slice(0, 4).map(t => createTxHTML(t, false)).join('');
+            }
+
+            const homeSav = document.getElementById('home-savings-container');
+            const allSav = document.getElementById('all-savings-container');
+            if (appData.savings.length === 0) {
+                homeSav.innerHTML = `<div class="liquid-glass" style="padding: 16px; width: 100%; text-align: center; font-size: 12px; color: #94a3b8;">Belum ada brankas tabungan. <button onclick="openSavingsModal()" style="color: #67e8f9; font-weight: 700; text-decoration: underline;">Buat sekarang</button></div>`;
+                allSav.innerHTML = `<div class="liquid-glass" style="padding: 24px; text-align: center; font-size: 12px; color: #94a3b8;">Belum ada brankas tabungan.</div>`;
+            } else {
+                homeSav.innerHTML = appData.savings.map(s => createSavingHTML(s, false, true)).join('');
+                allSav.innerHTML = appData.savings.map(s => createSavingHTML(s, true, false)).join('');
+            }
+
+            renderTransactionsList();
+        }
+
+        renderAll();
+    </script>
+</body>
+</html>
+```
